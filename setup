@@ -6,6 +6,9 @@
 #   ./setup bd     Build current platform into ~/bn/netdisk
 #   ./setup cl     Clean build output + caches (needs confirmation)
 #   ./setup bk     Back up the project to ~/us/config/cd_netdisk.txz
+#   ./setup pn     Commit + push to netdisk remote (nd), loading its ssh key
+#   ./setup pg     Commit + push to github remote (gh), loading its ssh key
+#                  (append words for the commit message; gpg prompts for the passphrase)
 #
 #   1 Build   -> current platform only, straight into ~/bn/netdisk
 #                (version stamped YY.MM.DD, CGO off, build beside target then
@@ -14,12 +17,13 @@
 #                Keeps ~/.config/netdisk (config + log)
 #   3 Back up -> ~/us/config/cd_netdisk.txz, skipping .git/dist/local binary
 #
-# Requirements: go, tar; notify-send optional
+# Requirements: go, tar; notify-send optional; pn/pg: git, gpg, ssh-agent
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 BIN="$HOME/bn/netdisk"
 ARCHIVE="$HOME/us/config/cd_netdisk.txz"
+PASSPORT="$HOME/us/note/passport.md.gpg"
 
 info() { printf '\033[1;34m==>\033[0m %s\n' "$1"; }
 ok()   { printf '\033[1;32m  ✓\033[0m %s\n' "$1"; }
@@ -127,17 +131,46 @@ backup() {
   fi
 }
 
+# ---------------------------------------------------------------- pn / pg
+# gp takes 2 params (remote + passport key label): set the upstream, load that
+# ssh key from the encrypted passport (gpg prompts for the passphrase), then
+# commit and push. pn -> nd (netdisk), pg -> gh (github).
+
+gp() {
+  local remote="$1" key="$2" b
+  shift 2
+  b="$(git rev-parse --abbrev-ref HEAD 2>/dev/null || echo main)"
+  git branch --set-upstream-to="$remote/$b" "$b" >/dev/null || die "cannot set upstream to $remote/$b"
+  info "Default remote: $remote"
+  (
+    eval "$(ssh-agent -s)" >/dev/null
+    trap 'kill "${SSH_AGENT_PID:-}" >/dev/null 2>&1 || true' EXIT
+    gpg -qd "$PASSPORT" \
+      | sed -n "/^# \[${key}\]\$/,/^-----END OPENSSH PRIVATE KEY-----\$/p" \
+      | tail -n +2 \
+      | ssh-add - >/dev/null || { warn "failed to load $key ssh key"; exit 1; }
+    git add . && git commit -m "$(date '+%y-%m-%d_%H:%M:%S')${1:+ }$*" || true
+    git push
+  ) || die "push to $remote failed"
+  ok "Pushed to $remote"
+}
+
+pn() { gp nd ssh-netdisk "$@"; }
+pg() { gp gh ssh-github "$@"; }
+
 # ---------------------------------------------------------------- menu
 
 case "${1:-}" in
   ""|menu) ;;
   -h|--help|help)
-    sed -n '2,16p' "$0" | sed 's/^# \{0,1\}//'
+    sed -n '2,20p' "$0" | sed 's/^# \{0,1\}//'
     exit 0 ;;
   bd) build;  exit 0 ;;
   cl) clean;  exit 0 ;;
   bk) backup; exit 0 ;;
-  *) die "Unknown argument: $1 (bd=build, cl=clean, bk=backup, or no arg for menu)" ;;
+  pn) pn;     exit 0 ;;
+  pg) pg;     exit 0 ;;
+  *) die "Unknown argument: $1 (bd=build, cl=clean, bk=backup, pn=push nd, pg=push gh, or no arg for menu)" ;;
 esac
 
 echo

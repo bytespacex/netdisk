@@ -255,6 +255,8 @@ h1{margin:0 0 6px;font-size:1.15em;text-align:center}
 label{display:block;margin-bottom:6px;font-size:0.8em;color:var(--muted)}
 input{width:100%;height:42px;padding:0 12px;border:1px solid var(--border);border-radius:8px;background:#181825;color:var(--text);font-size:14px;outline:none;transition:border-color .15s}
 input:focus{border-color:var(--accent)}
+input[type='number']{appearance:textfield;-moz-appearance:textfield}
+input[type='number']::-webkit-inner-spin-button,input[type='number']::-webkit-outer-spin-button{-webkit-appearance:none;margin:0}
 button{width:100%;height:42px;margin-top:16px;border:none;border-radius:8px;background:var(--accent);color:#11111b;font-size:14px;font-weight:600;cursor:pointer;transition:opacity .15s}
 button:hover{opacity:.88}
 .error{margin:0 0 14px;padding:9px 12px;border:1px solid var(--danger);border-radius:8px;color:var(--danger);background:rgba(243,139,168,.08);font-size:13px;text-align:center}
@@ -1019,7 +1021,7 @@ body {
 .player-controls button { font-size: 1em; background: rgba(var(--accent-rgb), 0.1); border: none; cursor: pointer; width: auto; min-width: 34px; height: 40px; display: grid; place-items: center; border-radius: 8px; color: var(--accent); padding: 0 6px; transition: background .15s; }
 .player-controls button:hover { background: rgba(var(--accent-rgb), 0.25) !important; }
 .player-controls button svg { width: 20px; height: 20px; }
-.speed-label { min-width: 40px; text-align: center; font-size: 0.85em; font-weight: bold; font-family: monospace; color: var(--accent); user-select: none; }
+.speed-label { min-width: 40px; text-align: center; font-size: 0.85em; font-weight: bold; font-family: monospace; color: var(--accent); user-select: none; background: none; border: none; padding: 0; appearance: none; cursor: pointer; }
 .seek-text { font-size: 1.05em; font-weight: bold; font-family: monospace; }
 #audio-player { display: none; }
 #progress-bar {
@@ -1421,7 +1423,7 @@ body {
   <audio id="audio-player" preload="auto"></audio>
   <div class="player-controls">
     <button id="speed-down-btn" title="Speed Down"><i data-lucide="chevron-down"></i></button>
-    <span id="speed-label" class="speed-label">1.0x</span>
+    <button type="button" id="speed-label" class="speed-label" title="Click to reset speed to 1.0x" aria-label="Playback speed 1.0x, click to reset">1.0x</button>
     <button id="speed-up-btn" title="Speed Up"><i data-lucide="chevron-up"></i></button>
     <button id="prev-btn" title="Previous"><i data-lucide="skip-back"></i></button>
     <button id="seek-back-btn" class="seek-text" title="-10s">-</button>
@@ -1661,6 +1663,7 @@ function setSpeed(rate) {
   currentPlaybackRate = Math.max(0.5, Math.min(3.0, Math.round(rate * 10) / 10));
   activePlayer.playbackRate = currentPlaybackRate;
   speedLabel.textContent = currentPlaybackRate.toFixed(1) + 'x';
+  speedLabel.setAttribute('aria-label', 'Playback speed ' + currentPlaybackRate.toFixed(1) + 'x, click to reset');
   showSpeedOverlay();
 }
 
@@ -1770,6 +1773,7 @@ videoPlayer.ontimeupdate = () => { const currentTime = videoPlayer.currentTime, 
 progressBar.oninput = () => { if (activePlayer.duration) { activePlayer.currentTime = (progressBar.value / 100) * activePlayer.duration; } };
 prevBtn.onclick = playPrev; nextBtn.onclick = playNext;
 shuffleBtn.onclick = () => { isShuffled = !isShuffled; shuffleBtn.style.opacity = isShuffled ? '1' : '0.5'; if (isShuffled) { for (let i = playlist.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1));[playlist[i], playlist[j]] = [playlist[j], playlist[i]]; } } else { playlist = [...originalPlaylist]; } };
+speedLabel.onclick = () => setSpeed(1.0);
 speedUpBtn.onclick = () => setSpeed(currentPlaybackRate + 0.5);
 speedDownBtn.onclick = () => setSpeed(currentPlaybackRate - 0.5);
 
@@ -2264,7 +2268,7 @@ function uploadDirFiles(fileList) {
   function allDone() {
     if (failures > 0) {
       panel.classList.remove('visible');
-      alert('Upload failed (' + failures + '/' + jobsLen + '): ' + lastError);
+      showToast('Upload failed (' + failures + '/' + jobsLen + '): ' + lastError, true);
     } else if (skipped > 0) {
       showToast('Skipped ' + skipped + ' file(s)');
       setTimeout(() => window.location.reload(), 1200);
@@ -3136,6 +3140,8 @@ document.addEventListener('keydown', function(e) {
     }
   }
   if (document.activeElement && (document.activeElement.tagName === 'INPUT' || document.activeElement.tagName === 'TEXTAREA')) return;
+  // Let focused buttons handle Enter/Space natively instead of also running file-row shortcuts.
+  if (document.activeElement && document.activeElement.tagName === 'BUTTON' && (e.key === 'Enter' || e.key === ' ')) return;
 
   // Lightbox navigation
   const lb = document.getElementById('lightbox');
@@ -3211,7 +3217,7 @@ function deleteItem(event, path, name) {
   showConfirm('Delete "'+name+'"?', function(){
     fetch('/_actions/delete', { method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({ path: path }) }).then(res => {
       if(res.ok) { removeRowByPath(path); }
-      else { alert("Delete failed."); }
+      else { showToast("Delete failed.", true); }
     });
   });
 }
@@ -3223,7 +3229,7 @@ function deleteSelected() {
   showConfirm('Delete '+paths.length+' items to recycle bin?', function(){
     fetch('/_actions/batch_delete', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ paths }) }).then(res => {
       if(res.ok) { paths.forEach(p => removeRowByPath(p)); }
-      else { alert("Batch delete failed."); }
+      else { showToast("Batch delete failed.", true); }
     });
   });
 }
