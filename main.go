@@ -190,6 +190,7 @@ func main() {
 	mux.HandleFunc("POST /_actions/new_file", authRequired(newFileHandler))
 	mux.HandleFunc("POST /_actions/new_directory", authRequired(newDirectoryHandler))
 	mux.HandleFunc("POST /_actions/zip_download", authRequired(zipDownloadHandler))
+	mux.HandleFunc("POST /_actions/speedtest", authRequired(speedtestHandler))
 	mux.HandleFunc("POST /_actions/delete", authRequired(deleteHandler))
 	mux.HandleFunc("POST /_actions/batch_delete", authRequired(batchDeleteHandler))
 	mux.HandleFunc("POST /_actions/properties", authRequired(propertiesHandler))

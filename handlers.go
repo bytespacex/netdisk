@@ -1599,3 +1599,59 @@ func executeTemplate(w http.ResponseWriter, tmpl *template.Template, data interf
 	w.Header().Set("Pragma", "no-cache")
 	tmpl.Execute(w, data)
 }
+
+func speedtestHandler(w http.ResponseWriter, r *http.Request) {
+	user := getUser(r)
+	if user == "" {
+		http.Error(w, "Unauthorized", http.StatusUnauthorized)
+		return
+	}
+
+	if r.URL.Query().Get("type") == "upload" {
+		// Read and discard the request body so the client can time the upload.
+		if _, err := io.Copy(io.Discard, http.MaxBytesReader(w, r.Body, 300<<20)); err != nil {
+			http.Error(w, "Upload is too large or invalid", http.StatusBadRequest)
+			return
+		}
+		w.WriteHeader(http.StatusNoContent)
+		return
+	}
+
+	var req struct {
+		Type string `json:"type"`
+		Size int64  `json:"size"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		http.Error(w, "Invalid request", http.StatusBadRequest)
+		return
+	}
+	switch req.Type {
+	case "latency":
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = io.WriteString(w, `{"ok":true}`)
+	case "download":
+		if req.Size <= 0 || req.Size > 300<<20 {
+			http.Error(w, "Invalid download size", http.StatusBadRequest)
+			return
+		}
+		w.Header().Set("Content-Type", "application/octet-stream")
+		w.Header().Set("Cache-Control", "no-store")
+		w.Header().Set("Content-Length", strconv.FormatInt(req.Size, 10))
+		chunk := make([]byte, 32*1024)
+		for i := range chunk {
+			chunk[i] = byte(i)
+		}
+		for remaining := req.Size; remaining > 0; {
+			n := int64(len(chunk))
+			if remaining < n {
+				n = remaining
+			}
+			if _, err := w.Write(chunk[:n]); err != nil {
+				return
+			}
+			remaining -= n
+		}
+	default:
+		http.Error(w, "Unknown speed test type", http.StatusBadRequest)
+	}
+}

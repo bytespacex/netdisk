@@ -1366,6 +1366,7 @@ body {
         <button class="dropdown-item" onclick="toggleView()"><i id="grid-icon" data-lucide="grid-3x3"></i> <span id="grid-label">Grid View</span></button>
         <button class="dropdown-item" onclick="openRecycleBin()"><i data-lucide="history"></i> Recycle Bin</button>
         <button class="dropdown-item" onclick="openLogViewer()"><i data-lucide="scroll-text"></i> Log</button>
+        <button class="dropdown-item" onclick="openSpeedtest()"><i data-lucide="activity"></i> Speed Test</button>
         <div style="height:1px;background:var(--border-color);margin:4px 0"></div>
         <button class="dropdown-item" onclick="openAbout()"><i data-lucide="info"></i> About</button>
       </div>
@@ -1553,6 +1554,28 @@ body {
     <div class="qr-wrap active"><canvas id="page-qr"></canvas></div>
     <div class="modal-btns" style="margin-top:16px">
       <button type="button" class="btn-cancel" onclick="closePageQR()">Close</button>
+    </div>
+  </div>
+</div>
+
+<div id="speedtest-modal" class="modal-overlay">
+  <div class="modal-box" style="width:min(620px,94vw)">
+    <h3><i data-lucide="activity" style="width:18px;vertical-align:middle"></i> Speed Test</h3>
+    <div style="display:grid;grid-template-columns:1fr 1fr;gap:16px;margin:20px 0">
+      <div>Download<br><strong id="speedtest-download" style="color:#89b4fa">--</strong> Mbps</div>
+      <div>Upload<br><strong id="speedtest-upload" style="color:#a6e3a1">--</strong> Mbps</div>
+      <div>Latency<br><strong id="speedtest-latency">--</strong> ms</div>
+      <div>Jitter<br><strong id="speedtest-jitter">--</strong> ms</div>
+    </div>
+    <canvas id="speedtest-chart" role="img" aria-label="Live download and upload throughput chart" style="display:block;width:100%;height:180px;border:1px solid var(--border-color);border-radius:8px;margin:16px 0"></canvas>
+    <div style="display:flex;justify-content:space-between;font-size:12px;margin-bottom:12px"><span style="color:#89b4fa">● Download</span><span style="color:#a6e3a1">● Upload</span><strong id="speedtest-live-rate">-- Mbps</strong></div>
+    <div id="speedtest-status" style="color:var(--text-muted);margin-bottom:12px">Ready</div>
+    <div class="modal-btns" style="align-items:center;justify-content:space-between;flex-wrap:wrap">
+      <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;font-size:12px;color:var(--text-muted)">
+        <span>单项秒数 <button type="button" style="padding:1px 3px;border:0;background:transparent;color:var(--link-color);cursor:pointer" onclick="adjustSpeedtestSetting('duration',-1)" aria-label="减少每项测速秒数"><i data-lucide="chevron-down" style="width:14px;height:14px"></i></button> <strong id="speedtest-duration-setting">15s</strong> <button type="button" style="padding:1px 3px;border:0;background:transparent;color:var(--link-color);cursor:pointer" onclick="adjustSpeedtestSetting('duration',1)" aria-label="增加每项测速秒数"><i data-lucide="chevron-up" style="width:14px;height:14px"></i></button></span>
+        <span>线程 <button type="button" style="padding:1px 3px;border:0;background:transparent;color:var(--link-color);cursor:pointer" onclick="adjustSpeedtestSetting('threads',-1)" aria-label="减少测速线程"><i data-lucide="chevron-down" style="width:14px;height:14px"></i></button> <strong id="speedtest-threads-setting">8</strong> <button type="button" style="padding:1px 3px;border:0;background:transparent;color:var(--link-color);cursor:pointer" onclick="adjustSpeedtestSetting('threads',1)" aria-label="增加测速线程"><i data-lucide="chevron-up" style="width:14px;height:14px"></i></button></span>
+      </div>
+      <div style="display:flex;gap:8px"><button class="btn-cancel" onclick="closeSpeedtest()">Close</button><button class="btn-primary" id="speedtest-start" onclick="runSpeedtest()">Start Test</button></div>
     </div>
   </div>
 </div>
@@ -1870,6 +1893,217 @@ document.querySelectorAll('.modal-overlay').forEach(ov => {
     }
   });
 });
+
+let speedtestController = null;
+let speedtestXHRs = [];
+let speedtestAnimation = 0;
+let speedtestChartTotalDuration = 0;
+let speedtestStageStartedAt = 0;
+let speedtestDurationSeconds = 15;
+let speedtestThreads = 8;
+let speedtestDurationTimer = 0;
+let speedtestProgressBytes = {download:0,upload:0};
+let speedtestLastBytes = {download:0,upload:0};
+let speedtestLastSample = 0;
+let speedtestCurrentStage = 'download';
+const speedtestSeries = {download:[], upload:[]};
+function openSpeedtest() { document.getElementById('speedtest-modal').classList.add('active'); }
+function closeSpeedtest() { if (speedtestController) speedtestController.abort(); speedtestXHRs.forEach(xhr => xhr.abort()); document.getElementById('speedtest-modal').classList.remove('active'); }
+function adjustSpeedtestSetting(setting, delta) {
+  if (speedtestController) return;
+  if (setting === 'duration') speedtestDurationSeconds = Math.max(5, Math.min(60, speedtestDurationSeconds + delta * 5));
+  if (setting === 'threads') speedtestThreads = Math.max(1, Math.min(16, speedtestThreads + delta));
+  document.getElementById('speedtest-duration-setting').textContent = speedtestDurationSeconds + 's';
+  document.getElementById('speedtest-threads-setting').textContent = speedtestThreads;
+}
+function drawSpeedtestChart() {
+  const canvas = document.getElementById('speedtest-chart');
+  if (!canvas) return;
+  const rect = canvas.getBoundingClientRect();
+  if (!rect.width || !rect.height) return;
+  const dpr = window.devicePixelRatio || 1;
+  const width = Math.round(rect.width * dpr), height = Math.round(rect.height * dpr);
+  if (canvas.width !== width || canvas.height !== height) { canvas.width = width; canvas.height = height; }
+  const ctx = canvas.getContext('2d');
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  const w = rect.width, h = rect.height, left = 42, right = 10, top = 12, bottom = 22;
+  const plotW = w - left - right, plotH = h - top - bottom;
+  ctx.clearRect(0, 0, w, h);
+  const all = speedtestSeries.download.concat(speedtestSeries.upload).map(point => point.value);
+  const ceiling = Math.max(1000, Math.ceil(Math.max(0, ...all) / 500) * 500);
+  const elapsedMs = speedtestChartTotalDuration;
+  const totalSeconds = Math.max(1, elapsedMs / 1000);
+  const muted = getComputedStyle(document.body).getPropertyValue('--text-muted').trim() || '#a6adc8';
+  ctx.font = '10px sans-serif'; ctx.textAlign = 'right'; ctx.textBaseline = 'middle';
+  for (let i = 0; i <= 4; i++) {
+    const y = top + plotH * i / 4;
+    ctx.strokeStyle = 'rgba(160,170,190,.22)'; ctx.beginPath(); ctx.moveTo(left, y); ctx.lineTo(w-right, y); ctx.stroke();
+    ctx.fillStyle = muted; ctx.fillText(String(Math.round(ceiling * (4-i) / 4)), left-6, y);
+  }
+  ctx.textBaseline = 'top'; ctx.textAlign = 'center'; ctx.fillStyle = muted;
+  for (let i = 0; i <= 4; i++) {
+    const x = left + plotW * i / 4;
+    ctx.fillText((totalSeconds * i / 4).toFixed(i === 0 ? 0 : 1) + 's', x, h-bottom+5);
+  }
+  const line = (values, color) => {
+    if (!values.length) return;
+    ctx.strokeStyle = color; ctx.lineWidth = 2.5; ctx.lineJoin = 'round'; ctx.lineCap = 'round'; ctx.beginPath();
+    const points = values.map(point => ({x:left + Math.min(1, point.t / elapsedMs) * plotW, y:top + (1 - Math.min(point.value, ceiling) / ceiling) * plotH}));
+    ctx.moveTo(points[0].x, points[0].y);
+    for (let i = 1; i < points.length; i++) {
+      const previous = points[i-1], current = points[i];
+      const midX = (previous.x + current.x) / 2, midY = (previous.y + current.y) / 2;
+      ctx.quadraticCurveTo(previous.x, previous.y, midX, midY);
+    }
+    const last = points[points.length-1]; ctx.lineTo(last.x, last.y);
+    ctx.stroke();
+  };
+  line(speedtestSeries.download, '#89b4fa'); line(speedtestSeries.upload, '#a6e3a1');
+}
+function startSpeedtestChart() {
+  speedtestProgressBytes = {download:0,upload:0}; speedtestLastBytes = {download:0,upload:0}; speedtestLastSample = performance.now();
+  speedtestSeries.download = []; speedtestSeries.upload = [];
+  document.getElementById('speedtest-live-rate').textContent = '-- Mbps';
+}
+function startSpeedtestStage(stage) {
+  speedtestCurrentStage = stage;
+  speedtestStageStartedAt = performance.now();
+  speedtestLastBytes[stage] = speedtestProgressBytes[stage];
+  speedtestLastSample = performance.now();
+}
+function sampleSpeedtestChart(now) {
+  if (now - speedtestLastSample >= 200) {
+    const elapsed = now-speedtestStageStartedAt;
+    const duration = now-speedtestLastSample;
+    const stage = speedtestCurrentStage;
+    const mbps = Math.max(0, (speedtestProgressBytes[stage]-speedtestLastBytes[stage])*8/duration/1000);
+    speedtestSeries[stage].push({t:elapsed,value:mbps});
+    document.getElementById('speedtest-live-rate').textContent = mbps.toFixed(0) + ' Mbps';
+    speedtestLastBytes[stage] = speedtestProgressBytes[stage]; speedtestLastSample = now;
+  }
+  drawSpeedtestChart();
+  speedtestAnimation = requestAnimationFrame(sampleSpeedtestChart);
+}
+async function runSpeedtest() {
+  const status = document.getElementById('speedtest-status');
+  const start = document.getElementById('speedtest-start');
+  const set = (id, value) => document.getElementById(id).textContent = value;
+  set('speedtest-download', '--'); set('speedtest-upload', '--'); set('speedtest-latency', '--'); set('speedtest-jitter', '--');
+  set('speedtest-status', 'Starting…'); set('speedtest-live-rate', '-- Mbps');
+  speedtestChartTotalDuration = speedtestDurationSeconds * 1000;
+  speedtestSeries.download = []; speedtestSeries.upload = []; drawSpeedtestChart();
+  start.disabled = true;
+  speedtestController = new AbortController();
+  let currentStage = 'latency';
+  try {
+    status.textContent = 'Measuring latency…';
+    const pings = [];
+    for (let i = 0; i < 5; i++) {
+      const t = performance.now();
+      const response = await fetch('/_actions/speedtest', {method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({type:'latency'}),signal:speedtestController.signal,cache:'no-store'});
+      if (!response.ok) throw new Error('HTTP ' + response.status);
+      await response.json();
+      pings.push(performance.now() - t);
+    }
+    const avg = pings.reduce((a,b)=>a+b,0)/pings.length;
+    set('speedtest-latency', avg.toFixed(0));
+    set('speedtest-jitter', (Math.max(...pings)-Math.min(...pings)).toFixed(0));
+    const connections = speedtestThreads;
+    const bytesPerConnection = 32 * 1024 * 1024;
+    const phaseDurationMs = speedtestDurationSeconds * 1000;
+    const phaseDurationLabel = speedtestDurationSeconds + 's';
+    status.textContent = 'Measuring download (' + phaseDurationLabel + ')…';
+    startSpeedtestChart();
+    startSpeedtestStage('download');
+    speedtestAnimation = requestAnimationFrame(sampleSpeedtestChart);
+    const runDownloadStage = async () => {
+      const controller = new AbortController();
+      speedtestController = controller;
+      const stageStartedAt = performance.now();
+      let durationReached = false;
+      speedtestDurationTimer = setTimeout(() => { durationReached = true; controller.abort(); }, phaseDurationMs);
+      while (!controller.signal.aborted) {
+        const requests = await Promise.allSettled(Array.from({length:connections}, async () => {
+          const response = await fetch('/_actions/speedtest', {method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({type:'download',size:bytesPerConnection}),signal:controller.signal,cache:'no-store'});
+          if (!response.ok) throw new Error('HTTP ' + response.status);
+          const reader = response.body.getReader();
+          while (true) {
+            const {done, value} = await reader.read();
+            if (done) break;
+            speedtestProgressBytes.download += value.byteLength;
+          }
+        }));
+        const failed = requests.find(result => result.status === 'rejected');
+        if (failed) { if (controller.signal.aborted) break; throw failed.reason; }
+      }
+      clearTimeout(speedtestDurationTimer); speedtestDurationTimer = 0;
+      if (!durationReached) throw new DOMException('Test cancelled', 'AbortError');
+      return performance.now() - stageStartedAt;
+    };
+
+    const payload = new Uint8Array(1024 * 1024);
+    for (let i = 0; i < payload.length; i += 4096) payload[i] = (i >>> 12) & 255;
+    const uploadBody = new Blob(Array(32).fill(payload), {type:'application/octet-stream'});
+    const runUploadStage = async () => {
+      const controller = new AbortController();
+      speedtestController = controller;
+      const stageStartedAt = performance.now();
+      let durationReached = false;
+      let completedBytes = 0;
+      speedtestDurationTimer = setTimeout(() => {
+        durationReached = true;
+        controller.abort();
+        speedtestXHRs.forEach(xhr => xhr.abort());
+      }, phaseDurationMs);
+      while (!controller.signal.aborted) {
+        const progress = Array(connections).fill(0);
+        speedtestXHRs = [];
+        const requests = await Promise.allSettled(Array.from({length:connections}, (_, index) => new Promise((resolve, reject) => {
+          const xhr = new XMLHttpRequest(); speedtestXHRs.push(xhr);
+          xhr.open('POST', '/_actions/speedtest?type=upload');
+          xhr.setRequestHeader('Content-Type', 'application/octet-stream');
+          xhr.upload.onprogress = event => {
+            if (!event.lengthComputable) return;
+            progress[index] = event.loaded;
+            speedtestProgressBytes.upload = completedBytes + progress.reduce((sum, n) => sum+n, 0);
+          };
+          xhr.onload = () => xhr.status >= 200 && xhr.status < 300 ? resolve(bytesPerConnection) : reject(new Error('HTTP ' + xhr.status));
+          xhr.onerror = () => reject(new Error('Upload network error'));
+          xhr.onabort = () => reject(new DOMException('Upload aborted', 'AbortError'));
+          xhr.send(uploadBody);
+        })));
+        const failed = requests.find(result => result.status === 'rejected');
+        if (failed) {
+          if (controller.signal.aborted) {
+            speedtestProgressBytes.upload = completedBytes + progress.reduce((sum, n) => sum+n, 0);
+            break;
+          }
+          throw failed.reason;
+        }
+        completedBytes += requests.reduce((sum, result) => sum + result.value, 0);
+        speedtestProgressBytes.upload = completedBytes;
+        speedtestXHRs = [];
+      }
+      clearTimeout(speedtestDurationTimer); speedtestDurationTimer = 0;
+      if (!durationReached) throw new DOMException('Test cancelled', 'AbortError');
+      return performance.now() - stageStartedAt;
+    };
+
+    currentStage = 'download';
+    const downloadDuration = await runDownloadStage();
+    set('speedtest-download', (speedtestProgressBytes.download*8/downloadDuration/1000).toFixed(2));
+    status.textContent = 'Measuring upload (' + phaseDurationLabel + ')…';
+    startSpeedtestStage('upload');
+    const uploadDuration = await runUploadStage();
+    set('speedtest-upload', (speedtestProgressBytes.upload*8/uploadDuration/1000).toFixed(2));
+    drawSpeedtestChart();
+    status.textContent = 'Test complete';
+  } catch (e) { if (e.name !== 'AbortError') {status.textContent = 'Test failed during ' + currentStage + ': ' + e.message; console.error(e);} }
+  finally {
+    clearTimeout(speedtestDurationTimer); speedtestDurationTimer = 0;
+    cancelAnimationFrame(speedtestAnimation); speedtestXHRs = []; speedtestController = null; start.disabled = false;
+  }
+}
 
 // --- Search ---
 const searchInput = document.getElementById('search-input');
