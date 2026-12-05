@@ -4,7 +4,7 @@
 #
 #   ./setup        Interactive menu: type an abbreviation (bd / cl / bk / pn / pg); Enter exits
 #   ./setup bd     Build current platform into ~/bn/netdisk
-#   ./setup cl     Clean build output + caches (needs confirmation)
+#   ./setup cl     Clean in-project build output (keeps ~/bn/netdisk; needs confirmation)
 #   ./setup bk     Back up the project to ~/us/config/cd_netdisk.txz
 #   ./setup pn     Commit + push to netdisk remote (nd), loading its ssh key
 #   ./setup pg     Commit + push to github remote (gh), loading its ssh key
@@ -13,8 +13,8 @@
 #   Build   -> current platform only, straight into ~/bn/netdisk
 #              (version stamped YY.MM.DD, CGO off, build beside target then
 #               rename so a running netdisk is not "text file busy")
-#   Clean   -> ~/bn/netdisk, dist/ and in-tree build output; needs confirmation.
-#              Keeps ~/.config/netdisk (config + log)
+#   Clean   -> dist/ and in-tree build output only; needs confirmation.
+#              Keeps ~/bn/netdisk and ~/.config/netdisk (config + log)
 #   Back up -> ~/us/config/cd_netdisk.txz, skipping .git/dist/local binary
 #   Push nd -> commit + push to nd (netdisk) with its ssh key
 #   Push gh -> commit + push to gh (github) with its ssh key
@@ -25,7 +25,7 @@ set -euo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 BIN="$HOME/bn/netdisk"
 ARCHIVE="$HOME/us/config/cd_netdisk.txz"
-PASSPORT="$HOME/us/note/passport.md.gpg"
+PASSPORT="${PASSPORT:-$HOME/us/note/passport.md.gpg}"
 
 info() { printf '\033[1;34m==>\033[0m %s\n' "$1"; }
 ok()   { printf '\033[1;32m  ✓\033[0m %s\n' "$1"; }
@@ -50,7 +50,6 @@ build() {
 # ---------------------------------------------------------------- 2 clean
 
 CLEAN_TARGETS=(
-  "$BIN"
   "$ROOT/dist"
   "$ROOT/netdisk"
 )
@@ -83,7 +82,7 @@ confirm_clean() {
       printf '    %s  (not present)\n' "$p" >&2
     fi
   done < <(clean_paths)
-  warn "Keeps: ~/.config/netdisk (config + log)"
+  warn "Keeps: ~/bn/netdisk and ~/.config/netdisk (config + log)"
   warn "Stop netdisk first if it is running"
   printf 'Confirm clean? [Y/n] ' >&2
   local answer
@@ -134,25 +133,48 @@ backup() {
 }
 
 # ---------------------------------------------------------------- pn / pg
-# gp takes 2 params (remote + passport key label): set the upstream, load that
-# ssh key from the encrypted passport (gpg prompts for the passphrase), then
-# commit and push. pn -> nd (netdisk), pg -> gh (github).
+# gp takes remote + passport key label, then commit + push. pn -> nd, pg -> gh.
+# Only loads the passport ssh key when the remote URL is SSH (user@host:path or
+# ssh://); local paths / file:// / http(s) push directly without touching gpg.
+# Upstream is (re)established via `git push -u` when it points elsewhere.
+
+# remote URL 是否走 SSH。本机路径 / file:// / http(s) 都返回 1。
+_is_ssh_remote() {
+  case "$1" in
+    ssh://*|git+ssh://*) return 0 ;;
+    *://*|/*|./*|../*|~*) return 1 ;;
+    *:*) return 0 ;;   # scp-like: user@host:path
+    *) return 1 ;;
+  esac
+}
 
 gp() {
-  local remote="$1" key="$2" b
-  shift 2
+  local remote="$1" key="${2:-}" b url upstream
+  if [ "$#" -ge 2 ]; then shift 2; else shift; fi
+  [ -n "$remote" ] || die "no git remote to push to"
+  url="$(git remote get-url "$remote" 2>/dev/null)" || die "unknown git remote: $remote"
   b="$(git rev-parse --abbrev-ref HEAD 2>/dev/null || echo main)"
-  git branch --set-upstream-to="$remote/$b" "$b" >/dev/null || die "cannot set upstream to $remote/$b"
-  info "Default remote: $remote"
+  info "Push target: $remote ($url)"
   (
-    eval "$(ssh-agent -s)" >/dev/null
-    trap 'kill "${SSH_AGENT_PID:-}" >/dev/null 2>&1 || true' EXIT
-    gpg -qd "$PASSPORT" \
-      | sed -n "/^# \[${key}\]\$/,/^-----END OPENSSH PRIVATE KEY-----\$/p" \
-      | tail -n +2 \
-      | ssh-add - >/dev/null || { warn "failed to load $key ssh key"; exit 1; }
+    if _is_ssh_remote "$url"; then
+      [ -n "$key" ] || { warn "remote $remote is SSH but no passport key name given"; exit 1; }
+      [ -f "$PASSPORT" ] || { warn "passport not found: $PASSPORT"; exit 1; }
+      eval "$(ssh-agent -s)" >/dev/null
+      trap 'kill "${SSH_AGENT_PID:-}" >/dev/null 2>&1 || true' EXIT
+      gpg -qd "$PASSPORT" \
+        | sed -n "/^# \[${key}\]\$/,/^-----END OPENSSH PRIVATE KEY-----\$/p" \
+        | tail -n +2 \
+        | ssh-add - >/dev/null || { warn "failed to load $key ssh key"; exit 1; }
+    else
+      info "Non-SSH remote — skipping passport key"
+    fi
     git add . && git commit -m "$(date '+%y-%m-%d_%H:%M:%S')${1:+ }$*" || true
-    git push
+    upstream="$(git config --get "branch.$b.remote" 2>/dev/null || true)"
+    if [ "$upstream" = "$remote" ]; then
+      git push
+    else
+      git push -u "$remote" "$b"
+    fi
   ) || die "push to $remote failed"
   ok "Pushed to $remote"
 }
@@ -170,15 +192,15 @@ case "${1:-}" in
   bd) build;  exit 0 ;;
   cl) clean;  exit 0 ;;
   bk) backup; exit 0 ;;
-  pn) pn;     exit 0 ;;
-  pg) pg;     exit 0 ;;
+  pn) shift; pn "$@"; exit 0 ;;
+  pg) shift; pg "$@"; exit 0 ;;
   *) die "Unknown argument: $1 (bd=build, cl=clean, bk=backup, pn=push nd, pg=push gh, or no arg for menu)" ;;
 esac
 
 echo
 printf 'What should netdisk setup do?\n'
 printf '  [bd] Build current platform -> ~/bn/netdisk (version %s)\n' "$(date +%y.%m.%d)"
-printf '  [cl] Clean build output (~/bn/netdisk, dist/, in-tree binaries)\n'
+printf '  [cl] Clean in-project build output (dist/, in-tree binaries; keeps ~/bn/netdisk)\n'
 printf '  [bk] Back up the project to %s\n' "$ARCHIVE"
 printf '  [pn] Commit + push to netdisk remote (nd)\n'
 printf '  [pg] Commit + push to github remote (gh)\n'
