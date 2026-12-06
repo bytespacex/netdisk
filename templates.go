@@ -1802,7 +1802,55 @@ speedDownBtn.onclick = () => setSpeed(currentPlaybackRate - 0.5);
 
 function setClipboard(action) { fetch('/_actions/set_clipboard', { method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({ paths: getSelectedPaths(), action }) }).then(()=>window.location.reload()); }
 function pasteItems() { fetch('/_actions/paste', { method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({ destination: '{{.CurrentPath}}' }) }).then(()=>window.location.reload()); }
-function downloadSelected() { fetch('/_actions/zip_download', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ paths: getSelectedPaths() }) }).then(r => r.blob()).then(b => { const url = window.URL.createObjectURL(b); const a = document.createElement('a'); a.href = url; a.download = "download.zip"; a.click(); }); }
+async function downloadSelected() {
+  const paths = getSelectedPaths();
+  if (!paths.length) return;
+  const requestInit = { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ paths }) };
+  // Prefer the File System Access API: stream the ZIP straight to disk so the
+  // browser never has to hold the whole archive in memory.
+  if (window.showSaveFilePicker) {
+    let handle;
+    try {
+      handle = await window.showSaveFilePicker({ suggestedName: 'download.zip', types: [{ description: 'ZIP archive', accept: { 'application/zip': ['.zip'] } }] });
+    } catch (e) {
+      if (e && e.name === 'AbortError') return; // user cancelled the picker
+      handle = null; // picker unavailable here; fall back to the blob path
+    }
+    if (handle) {
+      try {
+        const resp = await fetch('/_actions/zip_download', requestInit);
+        if (!resp.ok) throw new Error('HTTP ' + resp.status);
+        if (!resp.body) throw new Error('streaming response body unavailable');
+        const writable = await handle.createWritable();
+        try {
+          await resp.body.pipeTo(writable);
+        } catch (e) {
+          try { await writable.abort(); } catch (_) {}
+          throw e;
+        }
+        return;
+      } catch (e) {
+        console.error('Streaming ZIP download failed:', e);
+        alert('Download failed: ' + (e && e.message ? e.message : e));
+        return;
+      }
+    }
+  }
+  // Fallback for browsers without the File System Access API: buffer the
+  // archive as a Blob and trigger a regular download.
+  try {
+    const resp = await fetch('/_actions/zip_download', requestInit);
+    if (!resp.ok) throw new Error('HTTP ' + resp.status);
+    const b = await resp.blob();
+    const url = window.URL.createObjectURL(b);
+    const a = document.createElement('a');
+    a.href = url; a.download = 'download.zip'; a.click();
+    setTimeout(function() { window.URL.revokeObjectURL(url); }, 60000);
+  } catch (e) {
+    console.error('ZIP download failed:', e);
+    alert('Download failed: ' + (e && e.message ? e.message : e));
+  }
+}
 function showProperties() {
   const paths = getSelectedPaths();
   if (!paths.length) return;
