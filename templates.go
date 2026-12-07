@@ -1018,8 +1018,8 @@ body {
 #current-track-name { font-weight: bold; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; padding-right: 15px; }
 #time-display { flex-shrink: 0; font-family: monospace; }
 .player-controls { display: flex; align-items: center; justify-content: center; gap: 6px; width: 100%; }
-.player-controls button { font-size: 1em; background: rgba(var(--accent-rgb), 0.1); border: none; cursor: pointer; width: auto; min-width: 34px; height: 40px; display: grid; place-items: center; border-radius: 8px; color: var(--accent); padding: 0 6px; transition: background .15s; }
-.player-controls button:hover { background: rgba(var(--accent-rgb), 0.25) !important; }
+.player-controls button { font-size: 1em; background: rgba(var(--accent-rgb), 0.1); border: 1px solid rgba(var(--accent-rgb), 0.35); cursor: pointer; width: auto; min-width: 34px; height: 40px; display: grid; place-items: center; border-radius: 8px; color: var(--accent); padding: 0 6px; transition: background .15s, border-color .15s; }
+.player-controls button:hover { background: rgba(var(--accent-rgb), 0.25) !important; border-color: rgba(var(--accent-rgb), 0.6); }
 .player-controls button svg { width: 20px; height: 20px; }
 .speed-label { min-width: 40px; text-align: center; font-size: 0.85em; font-weight: bold; font-family: monospace; color: var(--accent); user-select: none; background: none; border: none; padding: 0; appearance: none; cursor: pointer; }
 .seek-text { font-size: 1.05em; font-weight: bold; font-family: monospace; }
@@ -1583,7 +1583,7 @@ body {
   <div class="modal-box" style="width:min(460px,94vw)">
     <h3>Color</h3>
     <div style="font-size:12px;color:var(--text-muted);margin-bottom:8px">Theme</div>
-    <div id="color-preset-list" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(96px,1fr));gap:8px;margin-bottom:18px"></div>
+    <div id="color-preset-list" style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:18px"></div>
     <div style="font-size:12px;color:var(--text-muted);margin-bottom:8px">Custom palette</div>
     <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(78px,1fr));gap:10px;margin-bottom:18px">
       <label style="display:flex;flex-direction:column;gap:4px;font-size:12px;color:var(--text-muted)">Background<input type="color" id="color-bg" style="width:100%;height:30px;padding:2px;border:1px solid var(--border-color);border-radius:6px;background:transparent;cursor:pointer"></label>
@@ -1594,7 +1594,9 @@ body {
       <label style="display:flex;flex-direction:column;gap:4px;font-size:12px;color:var(--text-muted)">Accent<input type="color" id="color-accent" style="width:100%;height:30px;padding:2px;border:1px solid var(--border-color);border-radius:6px;background:transparent;cursor:pointer"></label>
     </div>
     <div class="modal-btns" style="justify-content:space-between">
-      <button class="btn-cancel" onclick="resetColorPalette()">Reset</button>
+      <div style="display:flex;gap:8px">
+        <button class="btn-cancel" onclick="resetColorPalette()">Reset</button>
+      </div>
       <div style="display:flex;gap:8px">
         <button class="btn-cancel" onclick="closeColorModal()">Close</button>
         <button class="btn-ok" onclick="applyCustomColor()">Apply</button>
@@ -2246,29 +2248,49 @@ async function runSpeedtest() {
 
 // --- Color theme ---
 const COLOR_STORAGE_KEY = 'netdisk-color-palette';
+const COLOR_AUTO_KEY = 'netdisk-color-auto';
 const COLOR_VARS = ['--secondary-bg','--main-bg','--header-bg','--glass-bg','--glass-menu-bg','--text-color','--text-muted','--border-color','--link-color','--accent','--accent-rgb','--track-color','--track-buffer-color','--playing-color','--hover-bg','--glass-border','--button-bg','--shadow-color','--glass-shadow'];
 const colorThemes = {
-  mocha: {name:'Mocha', bg:'#1e1e2e', surface:'#1e1e2e', text:'#cdd6f4', muted:'#a6adc8', border:'#45475a', accent:'#89b4fa'},
-  macchiato: {name:'Macchiato', bg:'#24273a', surface:'#24273a', text:'#cad3f5', muted:'#a5adcb', border:'#494d64', accent:'#8aadf4'},
-  frappe: {name:'Frappé', bg:'#303446', surface:'#303446', text:'#c6d0f5', muted:'#a5adce', border:'#51576d', accent:'#8caaee'},
-  latte: {name:'Latte', bg:'#eff1f5', surface:'#eff1f5', text:'#4c4f69', muted:'#6c6f85', border:'#ccd0da', accent:'#1e66f5'},
-  matcha: {name:'Matcha', bg:'#1e1e2e', surface:'#1e1e2e', text:'#cdd6f4', muted:'#a6adc8', border:'#45475a', accent:'#a6e3a1'}
+  frappe: {name:'Frappé', bg:'#303446', accent:'#a6d189', text:'#c6d0f5'},
+  macchiato: {name:'Macchiato', bg:'#24273a', accent:'#c6a0f6', text:'#cad3f5'},
+  mocha: {name:'Mocha', bg:'#1e1e2e', accent:'#a6e3a1', text:'#cdd6f4'},
+  tokyonight: {name:'Tokyo Night', bg:'#24283b', accent:'#7dcfff', text:'#c0caf5'},
+  kanagawa: {name:'Kanagawa', bg:'#1f1f28', accent:'#dca561', text:'#dcd7ba'},
+  gruvbox: {name:'Gruvbox', bg:'#282828', accent:'#e78a4e', text:'#ddc7a1'},
+  nightfox: {name:'Nightfox', bg:'#192330', accent:'#719cd6', text:'#cdcecf'},
+  neon: {name:'Neon', bg:'#0f051d', accent:'#ffff00', text:'#e0e0e0'},
+  sakura: {name:'Sakura', bg:'#2e3440', accent:'#ad8eb4', text:'#f4efec'},
+  latte: {name:'Latte', bg:'#eff1f5', accent:'#1e66f5', text:'#4c4f69'}
 };
 let currentColorPalette = null;
+let colorAuto = false;
 function hexToRgb(hex) {
   const value = hex.replace('#','');
   const full = value.length === 3 ? value.split('').map(c => c + c).join('') : value;
   return {r:parseInt(full.slice(0,2),16), g:parseInt(full.slice(2,4),16), b:parseInt(full.slice(4,6),16)};
 }
 function hexToRgba(hex, alpha) { const c = hexToRgb(hex); return 'rgba(' + c.r + ',' + c.g + ',' + c.b + ',' + alpha + ')'; }
+function mixHex(a, b, weight) {
+  const ca = hexToRgb(a), cb = hexToRgb(b);
+  const channel = (x, y) => Math.round(x * weight + y * (1 - weight)).toString(16).padStart(2, '0');
+  return '#' + channel(ca.r, cb.r) + channel(ca.g, cb.g) + channel(ca.b, cb.b);
+}
+function normalizePalette(palette) {
+  const result = Object.assign({}, palette);
+  result.surface = result.surface || result.bg;
+  result.muted = result.muted || mixHex(result.text, result.bg, .55);
+  result.border = result.border || mixHex(result.text, result.bg, .22);
+  return result;
+}
 function paletteIsDark(palette) { const c = hexToRgb(palette.bg); return (c.r*299 + c.g*587 + c.b*114) / 1000 < 128; }
 function colorInputIds() { return {bg:'color-bg', surface:'color-surface', text:'color-text', muted:'color-muted', border:'color-border', accent:'color-accent'}; }
 function syncColorInputs() {
-  const palette = currentColorPalette || colorThemes.mocha;
+  const palette = normalizePalette(currentColorPalette || colorThemes.mocha);
   const ids = colorInputIds();
   Object.keys(ids).forEach(key => { const input = document.getElementById(ids[key]); if (input) input.value = palette[key]; });
 }
 function applyColorPalette(palette) {
+  palette = normalizePalette(palette);
   const style = document.documentElement.style;
   const accent = hexToRgb(palette.accent);
   const dark = paletteIsDark(palette);
@@ -2298,7 +2320,8 @@ function applyColorPalette(palette) {
 }
 function resetColorPalette() {
   COLOR_VARS.forEach(name => document.documentElement.style.removeProperty(name));
-  try { localStorage.removeItem(COLOR_STORAGE_KEY); } catch (e) {}
+  colorAuto = false;
+  try { localStorage.removeItem(COLOR_STORAGE_KEY); localStorage.removeItem(COLOR_AUTO_KEY); } catch (e) {}
   currentColorPalette = null;
   syncColorInputs();
   renderColorPresets();
@@ -2306,15 +2329,26 @@ function resetColorPalette() {
 function renderColorPresets() {
   const list = document.getElementById('color-preset-list');
   if (!list) return;
+  const swatchStyle = 'width:30px;height:30px;padding:0;border-radius:9px;cursor:pointer;border:1px solid var(--border-color)';
   list.innerHTML = Object.keys(colorThemes).map(key => {
-    const theme = colorThemes[key];
+    const theme = normalizePalette(colorThemes[key]);
     const active = currentColorPalette && currentColorPalette.name === theme.name;
-    return '<button type="button" onclick="applyColorPreset(\'' + key + '\')" style="display:flex;flex-direction:column;gap:6px;align-items:stretch;padding:8px;border:1px solid ' + (active ? 'var(--accent)' : 'var(--border-color)') + ';border-radius:8px;background:' + theme.surface + ';color:' + theme.text + ';cursor:pointer;font-size:12px;text-align:left">' +
-      '<span style="display:flex;gap:3px"><span style="width:12px;height:12px;border-radius:50%;background:' + theme.accent + '"></span><span style="width:12px;height:12px;border-radius:50%;background:' + theme.bg + '"></span><span style="width:12px;height:12px;border-radius:50%;background:' + theme.text + '"></span></span>' +
-      theme.name + '</button>';
-  }).join('');
+    return '<button type="button" title="' + theme.name + '" aria-label="' + theme.name + '" onclick="applyColorPreset(\'' + key + '\')" style="' + swatchStyle + ';background:' + theme.accent + (active ? ';box-shadow:0 0 0 2px var(--accent)' : '') + '"></button>';
+  }).join('') +
+    '<button type="button" title="' + (colorAuto ? 'Random: on' : 'Random') + '" aria-label="Random" onclick="toggleColorAuto()" style="' + swatchStyle + ';background:conic-gradient(from 90deg, #f38ba8, #fab387, #f9e2af, #a6e3a1, #89b4fa, #cba6f7, #f38ba8)' + (colorAuto ? ';box-shadow:0 0 0 2px var(--accent)' : '') + '"></button>';
 }
 function applyColorPreset(key) { applyColorPalette(Object.assign({}, colorThemes[key])); }
+function applyRandomColor() {
+  const keys = Object.keys(colorThemes);
+  let key = keys[Math.floor(Math.random() * keys.length)];
+  if (keys.length > 1 && currentColorPalette && colorThemes[key].name === currentColorPalette.name) key = keys[(keys.indexOf(key) + 1) % keys.length];
+  applyColorPreset(key);
+}
+function toggleColorAuto() {
+  colorAuto = !colorAuto;
+  try { if (colorAuto) localStorage.setItem(COLOR_AUTO_KEY, '1'); else localStorage.removeItem(COLOR_AUTO_KEY); } catch (e) {}
+  if (colorAuto) applyRandomColor(); else renderColorPresets();
+}
 function openColorModal() {
   syncColorInputs();
   renderColorPresets();
@@ -2328,6 +2362,13 @@ function applyCustomColor() {
   applyColorPalette(palette);
 }
 (function initColorPalette() {
+  try {
+    if (localStorage.getItem(COLOR_AUTO_KEY) === '1') {
+      colorAuto = true;
+      applyRandomColor();
+      return;
+    }
+  } catch (e) {}
   try {
     const saved = JSON.parse(localStorage.getItem(COLOR_STORAGE_KEY) || 'null');
     if (saved && saved.bg && saved.accent) { applyColorPalette(saved); return; }
