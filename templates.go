@@ -1292,16 +1292,22 @@ body {
 <div class="container">
   <div class="topbar">
     <div class="topbar-icon-group">
-      <a class="topbar-icon-btn" href="/wc/" title="WebClip" aria-label="WebClip"><i data-lucide="clipboard"></i></a>
-      <button type="button" class="topbar-icon-btn" onclick="showPageQR()" title="Show page URL / QR code" aria-label="Show page URL and QR code">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-          <rect x="3" y="3" width="7" height="7" rx="1"></rect>
-          <rect x="14" y="3" width="7" height="7" rx="1"></rect>
-          <rect x="3" y="14" width="7" height="7" rx="1"></rect>
-          <path d="M14 14h3v3h-3z"></path>
-          <path d="M21 14v.01M14 21v.01M17 21v.01M21 17v4h-4"></path>
-        </svg>
-      </button>
+      <div class="new-btn-wrapper dropdown">
+        <button type="button" class="topbar-icon-btn" onclick="event.stopPropagation();this.parentElement.classList.toggle('open')" title="Tools" aria-label="Tools">
+          <i data-lucide="wrench"></i>
+        </button>
+        <div class="dropdown-menu" style="left:0;right:auto">
+          <a class="dropdown-item" href="/wc/"><i data-lucide="clipboard"></i> WebClip</a>
+          <button class="dropdown-item" onclick="showPageQR()"><i data-lucide="qr-code"></i> URL</button>
+		  <button class="dropdown-item" onclick="openSpeedtest()"><i data-lucide="activity"></i> Speed</button>
+          <button class="dropdown-item" onclick="openColorModal()"><i data-lucide="palette"></i> Color</button>
+          <div style="height:1px;background:var(--border-color);margin:4px 0"></div>
+          <button class="dropdown-item" onclick="openKeySettings()"><i data-lucide="keyboard"></i> Keyboard</button>
+          <button class="dropdown-item" onclick="openRecycleBin()"><i data-lucide="history"></i> Recycle</button>
+          <button class="dropdown-item" onclick="openLogViewer()"><i data-lucide="scroll-text"></i> Log</button>
+          <button class="dropdown-item" onclick="openAbout()"><i data-lucide="info"></i> About</button>
+        </div>
+      </div>
     </div>
     <div class="breadcrumbs">
       <a href="/" title="Home" aria-label="Home"><i data-lucide="home" style="width:16px;height:16px"></i></a>
@@ -1350,7 +1356,7 @@ body {
     </div>
     <div class="new-btn-wrapper dropdown">
       <button class="btn-new">
-        <i data-lucide="plus"></i>
+        <i data-lucide="ellipsis"></i>
       </button>
       <div class="dropdown-menu">
         <form id="upload-form" method="post" enctype="multipart/form-data" action="/_actions/upload/{{.CurrentPath | urlpath}}" style="margin:0">
@@ -1362,13 +1368,7 @@ body {
         <button class="dropdown-item" onclick="createNewFile()"><i data-lucide="file-plus"></i> New File</button>
         <button class="dropdown-item" onclick="createNewDirectory()"><i data-lucide="folder-plus"></i> New Folder</button>
         <button class="dropdown-item" onclick="toggleHidden()"><i data-lucide="{{if .ShowHidden}}eye-off{{else}}eye{{end}}"></i> {{if .ShowHidden}}Hide Dotfiles{{else}}Show Dotfiles{{end}}</button>
-        <button class="dropdown-item" onclick="openKeySettings()"><i data-lucide="keyboard"></i> Keyboard</button>
         <button class="dropdown-item" onclick="toggleView()"><i id="grid-icon" data-lucide="grid-3x3"></i> <span id="grid-label">Grid View</span></button>
-        <button class="dropdown-item" onclick="openRecycleBin()"><i data-lucide="history"></i> Recycle Bin</button>
-        <button class="dropdown-item" onclick="openLogViewer()"><i data-lucide="scroll-text"></i> Log</button>
-        <button class="dropdown-item" onclick="openSpeedtest()"><i data-lucide="activity"></i> Speed Test</button>
-        <div style="height:1px;background:var(--border-color);margin:4px 0"></div>
-        <button class="dropdown-item" onclick="openAbout()"><i data-lucide="info"></i> About</button>
       </div>
     </div>
     {{end}}
@@ -1560,22 +1560,45 @@ body {
 
 <div id="speedtest-modal" class="modal-overlay">
   <div class="modal-box" style="width:min(620px,94vw)">
-    <h3><i data-lucide="activity" style="width:18px;vertical-align:middle"></i> Speed Test</h3>
+    <h3 style="display:flex;align-items:center;justify-content:space-between;gap:12px"><span><i data-lucide="activity" style="width:18px;vertical-align:middle"></i> Speed Test</span><span id="speedtest-status" style="font-size:12px;font-weight:400;color:var(--text-muted)">done</span></h3>
     <div style="display:grid;grid-template-columns:1fr 1fr;gap:16px;margin:20px 0">
-      <div>Download<br><strong id="speedtest-download" style="color:#89b4fa">--</strong> Mbps</div>
-      <div>Upload<br><strong id="speedtest-upload" style="color:#a6e3a1">--</strong> Mbps</div>
+      <div>Download<br><strong id="speedtest-download" style="color:#89b4fa">--</strong> <span id="speedtest-download-unit">MB/s</span></div>
+      <div>Upload<br><strong id="speedtest-upload" style="color:#a6e3a1">--</strong> <span id="speedtest-upload-unit">MB/s</span></div>
       <div>Latency<br><strong id="speedtest-latency">--</strong> ms</div>
       <div>Jitter<br><strong id="speedtest-jitter">--</strong> ms</div>
     </div>
     <canvas id="speedtest-chart" role="img" aria-label="Live download and upload throughput chart" style="display:block;width:100%;height:180px;border:1px solid var(--border-color);border-radius:8px;margin:16px 0"></canvas>
-    <div style="display:flex;justify-content:space-between;font-size:12px;margin-bottom:12px"><span style="color:#89b4fa">● Download</span><span style="color:#a6e3a1">● Upload</span><strong id="speedtest-live-rate">-- Mbps</strong></div>
-    <div id="speedtest-status" style="color:var(--text-muted);margin-bottom:12px">Ready</div>
-    <div class="modal-btns" style="align-items:center;justify-content:space-between;flex-wrap:wrap">
-      <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;font-size:12px;color:var(--text-muted)">
-        <span>单项秒数 <button type="button" style="padding:1px 3px;border:0;background:transparent;color:var(--link-color);cursor:pointer" onclick="adjustSpeedtestSetting('duration',-1)" aria-label="减少每项测速秒数"><i data-lucide="chevron-down" style="width:14px;height:14px"></i></button> <strong id="speedtest-duration-setting">15s</strong> <button type="button" style="padding:1px 3px;border:0;background:transparent;color:var(--link-color);cursor:pointer" onclick="adjustSpeedtestSetting('duration',1)" aria-label="增加每项测速秒数"><i data-lucide="chevron-up" style="width:14px;height:14px"></i></button></span>
-        <span>线程 <button type="button" style="padding:1px 3px;border:0;background:transparent;color:var(--link-color);cursor:pointer" onclick="adjustSpeedtestSetting('threads',-1)" aria-label="减少测速线程"><i data-lucide="chevron-down" style="width:14px;height:14px"></i></button> <strong id="speedtest-threads-setting">8</strong> <button type="button" style="padding:1px 3px;border:0;background:transparent;color:var(--link-color);cursor:pointer" onclick="adjustSpeedtestSetting('threads',1)" aria-label="增加测速线程"><i data-lucide="chevron-up" style="width:14px;height:14px"></i></button></span>
+    <div style="display:flex;justify-content:space-between;font-size:12px;margin-bottom:12px"><span style="color:#89b4fa">● Download</span><span style="color:#a6e3a1">● Upload</span><strong id="speedtest-live-rate">-- MB/s</strong></div>
+    <div class="modal-btns" style="align-items:center;justify-content:space-between;flex-wrap:nowrap;gap:8px">
+      <div style="display:flex;align-items:center;gap:8px;flex-wrap:nowrap;min-width:0;font-size:12px;color:var(--text-muted)">
+        <span><button type="button" style="padding:1px 3px;border:0;background:transparent;color:var(--link-color);cursor:pointer" onclick="adjustSpeedtestSetting('duration',-1)" aria-label="减少每项测速秒数"><i data-lucide="chevron-down" style="width:14px;height:14px"></i></button> <strong id="speedtest-duration-setting">10s</strong> <button type="button" style="padding:1px 3px;border:0;background:transparent;color:var(--link-color);cursor:pointer" onclick="adjustSpeedtestSetting('duration',1)" aria-label="增加每项测速秒数"><i data-lucide="chevron-up" style="width:14px;height:14px"></i></button></span>
+        <span><button type="button" style="padding:1px 3px;border:0;background:transparent;color:var(--link-color);cursor:pointer" onclick="adjustSpeedtestSetting('threads',-1)" aria-label="减少测速线程"><i data-lucide="chevron-down" style="width:14px;height:14px"></i></button> <strong id="speedtest-threads-setting">8t</strong> <button type="button" style="padding:1px 3px;border:0;background:transparent;color:var(--link-color);cursor:pointer" onclick="adjustSpeedtestSetting('threads',1)" aria-label="增加测速线程"><i data-lucide="chevron-up" style="width:14px;height:14px"></i></button></span>
       </div>
-      <div style="display:flex;gap:8px"><button class="btn-cancel" onclick="closeSpeedtest()">Close</button><button class="btn-primary" id="speedtest-start" onclick="runSpeedtest()">Start Test</button></div>
+      <div style="display:flex;gap:6px;align-items:center;flex-shrink:0"><button type="button" id="speedtest-unit-toggle" onclick="toggleSpeedtestUnit()" aria-label="切换单位" title="切换单位" style="height:34px;box-sizing:border-box;padding:0 10px;display:inline-flex;align-items:center;justify-content:center;border:1px solid var(--border-color);border-radius:8px;background:transparent;color:var(--text-muted);cursor:pointer"><i data-lucide="ruler" style="width:16px;height:16px"></i></button><button class="btn-primary" id="speedtest-start" onclick="runSpeedtest()" aria-label="Start" style="height:34px;box-sizing:border-box;padding:0 12px;display:inline-flex;align-items:center;justify-content:center"><i data-lucide="play" style="width:16px;height:16px"></i></button><button class="btn-cancel" onclick="closeSpeedtest()" aria-label="Close" style="height:34px;box-sizing:border-box;color:#f38ba8">x</button></div>
+    </div>
+  </div>
+</div>
+
+<div id="color-modal" class="modal-overlay">
+  <div class="modal-box" style="width:min(460px,94vw)">
+    <h3>Color</h3>
+    <div style="font-size:12px;color:var(--text-muted);margin-bottom:8px">Theme</div>
+    <div id="color-preset-list" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(96px,1fr));gap:8px;margin-bottom:18px"></div>
+    <div style="font-size:12px;color:var(--text-muted);margin-bottom:8px">Custom palette</div>
+    <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(78px,1fr));gap:10px;margin-bottom:18px">
+      <label style="display:flex;flex-direction:column;gap:4px;font-size:12px;color:var(--text-muted)">Background<input type="color" id="color-bg" style="width:100%;height:30px;padding:2px;border:1px solid var(--border-color);border-radius:6px;background:transparent;cursor:pointer"></label>
+      <label style="display:flex;flex-direction:column;gap:4px;font-size:12px;color:var(--text-muted)">Surface<input type="color" id="color-surface" style="width:100%;height:30px;padding:2px;border:1px solid var(--border-color);border-radius:6px;background:transparent;cursor:pointer"></label>
+      <label style="display:flex;flex-direction:column;gap:4px;font-size:12px;color:var(--text-muted)">Text<input type="color" id="color-text" style="width:100%;height:30px;padding:2px;border:1px solid var(--border-color);border-radius:6px;background:transparent;cursor:pointer"></label>
+      <label style="display:flex;flex-direction:column;gap:4px;font-size:12px;color:var(--text-muted)">Muted<input type="color" id="color-muted" style="width:100%;height:30px;padding:2px;border:1px solid var(--border-color);border-radius:6px;background:transparent;cursor:pointer"></label>
+      <label style="display:flex;flex-direction:column;gap:4px;font-size:12px;color:var(--text-muted)">Border<input type="color" id="color-border" style="width:100%;height:30px;padding:2px;border:1px solid var(--border-color);border-radius:6px;background:transparent;cursor:pointer"></label>
+      <label style="display:flex;flex-direction:column;gap:4px;font-size:12px;color:var(--text-muted)">Accent<input type="color" id="color-accent" style="width:100%;height:30px;padding:2px;border:1px solid var(--border-color);border-radius:6px;background:transparent;cursor:pointer"></label>
+    </div>
+    <div class="modal-btns" style="justify-content:space-between">
+      <button class="btn-cancel" onclick="resetColorPalette()">Reset</button>
+      <div style="display:flex;gap:8px">
+        <button class="btn-cancel" onclick="closeColorModal()">Close</button>
+        <button class="btn-ok" onclick="applyCustomColor()">Apply</button>
+      </div>
     </div>
   </div>
 </div>
@@ -1947,7 +1970,7 @@ let speedtestXHRs = [];
 let speedtestAnimation = 0;
 let speedtestChartTotalDuration = 0;
 let speedtestStageStartedAt = 0;
-let speedtestDurationSeconds = 15;
+let speedtestDurationSeconds = 10;
 let speedtestThreads = 8;
 let speedtestDurationTimer = 0;
 let speedtestProgressBytes = {download:0,upload:0};
@@ -1955,6 +1978,10 @@ let speedtestLastBytes = {download:0,upload:0};
 let speedtestLastSample = 0;
 let speedtestCurrentStage = 'download';
 const speedtestSeries = {download:[], upload:[]};
+const speedtestSamples = {download:[], upload:[]};
+const speedtestSecondBucket = {download:{bytes:0,ms:0}, upload:{bytes:0,ms:0}};
+const speedtestResults = {download:null, upload:null};
+let speedtestUseBytes = true;
 function openSpeedtest() { document.getElementById('speedtest-modal').classList.add('active'); }
 function closeSpeedtest() { if (speedtestController) speedtestController.abort(); speedtestXHRs.forEach(xhr => xhr.abort()); document.getElementById('speedtest-modal').classList.remove('active'); }
 function adjustSpeedtestSetting(setting, delta) {
@@ -1962,7 +1989,21 @@ function adjustSpeedtestSetting(setting, delta) {
   if (setting === 'duration') speedtestDurationSeconds = Math.max(5, Math.min(60, speedtestDurationSeconds + delta * 5));
   if (setting === 'threads') speedtestThreads = Math.max(1, Math.min(16, speedtestThreads + delta));
   document.getElementById('speedtest-duration-setting').textContent = speedtestDurationSeconds + 's';
-  document.getElementById('speedtest-threads-setting').textContent = speedtestThreads;
+  document.getElementById('speedtest-threads-setting').textContent = speedtestThreads + 't';
+}
+function speedtestUnitLabel() { return speedtestUseBytes ? 'MB/s' : 'Mbps'; }
+function speedtestConvert(mbps) { return speedtestUseBytes ? mbps / 8 : mbps; }
+function speedtestFormat(mbps, digits) { return speedtestConvert(mbps).toFixed(digits); }
+function toggleSpeedtestUnit() {
+  speedtestUseBytes = !speedtestUseBytes;
+  const unit = speedtestUnitLabel();
+  document.getElementById('speedtest-download-unit').textContent = unit;
+  document.getElementById('speedtest-upload-unit').textContent = unit;
+  document.getElementById('speedtest-live-rate').textContent = '-- ' + unit;
+  ['download','upload'].forEach(stage => {
+    if (speedtestResults[stage] != null) document.getElementById('speedtest-' + stage).textContent = speedtestFormat(speedtestResults[stage], 2);
+  });
+  drawSpeedtestChart();
 }
 function drawSpeedtestChart() {
   const canvas = document.getElementById('speedtest-chart');
@@ -1978,7 +2019,14 @@ function drawSpeedtestChart() {
   const plotW = w - left - right, plotH = h - top - bottom;
   ctx.clearRect(0, 0, w, h);
   const all = speedtestSeries.download.concat(speedtestSeries.upload).map(point => point.value);
-  const ceiling = Math.max(1000, Math.ceil(Math.max(0, ...all) / 500) * 500);
+  const maxValue = Math.max(0, ...all);
+  let ceiling = 10;
+  if (maxValue > 0) {
+    const magnitude = Math.pow(10, Math.floor(Math.log10(maxValue)));
+    const normalized = maxValue / magnitude * 1.1;
+    const step = normalized <= 1 ? 1 : normalized <= 2 ? 2 : normalized <= 5 ? 5 : 10;
+    ceiling = Math.max(1, step * magnitude);
+  }
   const elapsedMs = speedtestChartTotalDuration;
   const totalSeconds = Math.max(1, elapsedMs / 1000);
   const muted = getComputedStyle(document.body).getPropertyValue('--text-muted').trim() || '#a6adc8';
@@ -1986,7 +2034,7 @@ function drawSpeedtestChart() {
   for (let i = 0; i <= 4; i++) {
     const y = top + plotH * i / 4;
     ctx.strokeStyle = 'rgba(160,170,190,.22)'; ctx.beginPath(); ctx.moveTo(left, y); ctx.lineTo(w-right, y); ctx.stroke();
-    ctx.fillStyle = muted; ctx.fillText(String(Math.round(ceiling * (4-i) / 4)), left-6, y);
+    ctx.fillStyle = muted; ctx.fillText(speedtestConvert(ceiling * (4-i) / 4) >= 10 ? String(Math.round(speedtestConvert(ceiling * (4-i) / 4))) : speedtestConvert(ceiling * (4-i) / 4).toFixed(1), left-6, y);
   }
   ctx.textBaseline = 'top'; ctx.textAlign = 'center'; ctx.fillStyle = muted;
   for (let i = 0; i <= 4; i++) {
@@ -2011,22 +2059,51 @@ function drawSpeedtestChart() {
 function startSpeedtestChart() {
   speedtestProgressBytes = {download:0,upload:0}; speedtestLastBytes = {download:0,upload:0}; speedtestLastSample = performance.now();
   speedtestSeries.download = []; speedtestSeries.upload = [];
-  document.getElementById('speedtest-live-rate').textContent = '-- Mbps';
+  speedtestSamples.download = []; speedtestSamples.upload = [];
+  speedtestSecondBucket.download = {bytes:0,ms:0}; speedtestSecondBucket.upload = {bytes:0,ms:0};
+  speedtestResults.download = null; speedtestResults.upload = null;
+  document.getElementById('speedtest-live-rate').textContent = '-- ' + speedtestUnitLabel();
 }
 function startSpeedtestStage(stage) {
   speedtestCurrentStage = stage;
   speedtestStageStartedAt = performance.now();
   speedtestLastBytes[stage] = speedtestProgressBytes[stage];
   speedtestLastSample = performance.now();
+  speedtestSamples[stage] = [];
+  speedtestSecondBucket[stage] = {bytes:0,ms:0};
+}
+function speedtestMbps(bytes, ms) { return ms > 0 ? bytes * 8 / ms / 1000 : 0; }
+function speedtestRunningAverage(stage) {
+  return speedtestMbps(speedtestProgressBytes[stage], performance.now() - speedtestStageStartedAt);
+}
+function speedtestAverage(stage) {
+  const samples = speedtestSamples[stage];
+  const totalMs = samples.reduce((sum, item) => sum + item.ms, 0);
+  if (!totalMs) return speedtestRunningAverage(stage);
+  return samples.reduce((sum, item) => sum + item.mbps * item.ms, 0) / totalMs;
+}
+function finishSpeedtestStage(stage) {
+  const bucket = speedtestSecondBucket[stage];
+  if (bucket.ms > 0) speedtestSamples[stage].push({ms:bucket.ms, mbps:speedtestMbps(bucket.bytes, bucket.ms)});
+  speedtestSecondBucket[stage] = {bytes:0,ms:0};
+  return speedtestAverage(stage);
 }
 function sampleSpeedtestChart(now) {
+  const stage = speedtestCurrentStage;
   if (now - speedtestLastSample >= 200) {
     const elapsed = now-speedtestStageStartedAt;
     const duration = now-speedtestLastSample;
-    const stage = speedtestCurrentStage;
-    const mbps = Math.max(0, (speedtestProgressBytes[stage]-speedtestLastBytes[stage])*8/duration/1000);
+    const deltaBytes = speedtestProgressBytes[stage]-speedtestLastBytes[stage];
+    const mbps = speedtestMbps(deltaBytes, duration);
     speedtestSeries[stage].push({t:elapsed,value:mbps});
-    document.getElementById('speedtest-live-rate').textContent = mbps.toFixed(0) + ' Mbps';
+    const bucket = speedtestSecondBucket[stage];
+    bucket.bytes += deltaBytes; bucket.ms += duration;
+    if (bucket.ms >= 1000) {
+      speedtestSamples[stage].push({ms:bucket.ms, mbps:speedtestMbps(bucket.bytes, bucket.ms)});
+      speedtestSecondBucket[stage] = {bytes:0,ms:0};
+    }
+    document.getElementById('speedtest-live-rate').textContent = speedtestConvert(mbps).toFixed(0) + ' ' + speedtestUnitLabel();
+    document.getElementById(stage === 'download' ? 'speedtest-download' : 'speedtest-upload').textContent = speedtestFormat(speedtestRunningAverage(stage), 2);
     speedtestLastBytes[stage] = speedtestProgressBytes[stage]; speedtestLastSample = now;
   }
   drawSpeedtestChart();
@@ -2037,14 +2114,12 @@ async function runSpeedtest() {
   const start = document.getElementById('speedtest-start');
   const set = (id, value) => document.getElementById(id).textContent = value;
   set('speedtest-download', '--'); set('speedtest-upload', '--'); set('speedtest-latency', '--'); set('speedtest-jitter', '--');
-  set('speedtest-status', 'Starting…'); set('speedtest-live-rate', '-- Mbps');
+  set('speedtest-status', 'testing'); set('speedtest-live-rate', '-- ' + speedtestUnitLabel());
   speedtestChartTotalDuration = speedtestDurationSeconds * 1000;
   speedtestSeries.download = []; speedtestSeries.upload = []; drawSpeedtestChart();
   start.disabled = true;
   speedtestController = new AbortController();
-  let currentStage = 'latency';
   try {
-    status.textContent = 'Measuring latency…';
     const pings = [];
     for (let i = 0; i < 5; i++) {
       const t = performance.now();
@@ -2059,8 +2134,6 @@ async function runSpeedtest() {
     const connections = speedtestThreads;
     const bytesPerConnection = 32 * 1024 * 1024;
     const phaseDurationMs = speedtestDurationSeconds * 1000;
-    const phaseDurationLabel = speedtestDurationSeconds + 's';
-    status.textContent = 'Measuring download (' + phaseDurationLabel + ')…';
     startSpeedtestChart();
     startSpeedtestStage('download');
     speedtestAnimation = requestAnimationFrame(sampleSpeedtestChart);
@@ -2122,10 +2195,8 @@ async function runSpeedtest() {
         })));
         const failed = requests.find(result => result.status === 'rejected');
         if (failed) {
-          if (controller.signal.aborted) {
-            speedtestProgressBytes.upload = completedBytes + progress.reduce((sum, n) => sum+n, 0);
-            break;
-          }
+          speedtestProgressBytes.upload = completedBytes + progress.reduce((sum, n) => sum+n, 0);
+          if (controller.signal.aborted) break;
           throw failed.reason;
         }
         completedBytes += requests.reduce((sum, result) => sum + result.value, 0);
@@ -2137,21 +2208,132 @@ async function runSpeedtest() {
       return performance.now() - stageStartedAt;
     };
 
-    currentStage = 'download';
-    const downloadDuration = await runDownloadStage();
-    set('speedtest-download', (speedtestProgressBytes.download*8/downloadDuration/1000).toFixed(2));
-    status.textContent = 'Measuring upload (' + phaseDurationLabel + ')…';
+    try {
+      await runDownloadStage();
+    } catch (e) {
+      if (e.name === 'AbortError') throw e;
+      console.error(e);
+    } finally {
+      clearTimeout(speedtestDurationTimer); speedtestDurationTimer = 0;
+      if (speedtestController) speedtestController.abort();
+      const result = finishSpeedtestStage('download');
+      speedtestResults.download = result;
+      set('speedtest-download', speedtestFormat(result, 2));
+    }
     startSpeedtestStage('upload');
-    const uploadDuration = await runUploadStage();
-    set('speedtest-upload', (speedtestProgressBytes.upload*8/uploadDuration/1000).toFixed(2));
+    try {
+      await runUploadStage();
+    } catch (e) {
+      if (e.name === 'AbortError') throw e;
+      console.error(e);
+    } finally {
+      clearTimeout(speedtestDurationTimer); speedtestDurationTimer = 0;
+      if (speedtestController) speedtestController.abort();
+      speedtestXHRs.forEach(xhr => { try { xhr.abort(); } catch (_) {} });
+      speedtestXHRs = [];
+      const result = finishSpeedtestStage('upload');
+      speedtestResults.upload = result;
+      set('speedtest-upload', speedtestFormat(result, 2));
+    }
     drawSpeedtestChart();
-    status.textContent = 'Test complete';
-  } catch (e) { if (e.name !== 'AbortError') {status.textContent = 'Test failed during ' + currentStage + ': ' + e.message; console.error(e);} }
+  } catch (e) { if (e.name !== 'AbortError') console.error(e); }
   finally {
     clearTimeout(speedtestDurationTimer); speedtestDurationTimer = 0;
     cancelAnimationFrame(speedtestAnimation); speedtestXHRs = []; speedtestController = null; start.disabled = false;
+    status.textContent = 'done';
   }
 }
+
+// --- Color theme ---
+const COLOR_STORAGE_KEY = 'netdisk-color-palette';
+const COLOR_VARS = ['--secondary-bg','--main-bg','--header-bg','--glass-bg','--glass-menu-bg','--text-color','--text-muted','--border-color','--link-color','--accent','--accent-rgb','--track-color','--track-buffer-color','--playing-color','--hover-bg','--glass-border','--button-bg','--shadow-color','--glass-shadow'];
+const colorThemes = {
+  mocha: {name:'Mocha', bg:'#1e1e2e', surface:'#1e1e2e', text:'#cdd6f4', muted:'#a6adc8', border:'#45475a', accent:'#89b4fa'},
+  macchiato: {name:'Macchiato', bg:'#24273a', surface:'#24273a', text:'#cad3f5', muted:'#a5adcb', border:'#494d64', accent:'#8aadf4'},
+  frappe: {name:'Frappé', bg:'#303446', surface:'#303446', text:'#c6d0f5', muted:'#a5adce', border:'#51576d', accent:'#8caaee'},
+  latte: {name:'Latte', bg:'#eff1f5', surface:'#eff1f5', text:'#4c4f69', muted:'#6c6f85', border:'#ccd0da', accent:'#1e66f5'},
+  matcha: {name:'Matcha', bg:'#1e1e2e', surface:'#1e1e2e', text:'#cdd6f4', muted:'#a6adc8', border:'#45475a', accent:'#a6e3a1'}
+};
+let currentColorPalette = null;
+function hexToRgb(hex) {
+  const value = hex.replace('#','');
+  const full = value.length === 3 ? value.split('').map(c => c + c).join('') : value;
+  return {r:parseInt(full.slice(0,2),16), g:parseInt(full.slice(2,4),16), b:parseInt(full.slice(4,6),16)};
+}
+function hexToRgba(hex, alpha) { const c = hexToRgb(hex); return 'rgba(' + c.r + ',' + c.g + ',' + c.b + ',' + alpha + ')'; }
+function paletteIsDark(palette) { const c = hexToRgb(palette.bg); return (c.r*299 + c.g*587 + c.b*114) / 1000 < 128; }
+function colorInputIds() { return {bg:'color-bg', surface:'color-surface', text:'color-text', muted:'color-muted', border:'color-border', accent:'color-accent'}; }
+function syncColorInputs() {
+  const palette = currentColorPalette || colorThemes.mocha;
+  const ids = colorInputIds();
+  Object.keys(ids).forEach(key => { const input = document.getElementById(ids[key]); if (input) input.value = palette[key]; });
+}
+function applyColorPalette(palette) {
+  const style = document.documentElement.style;
+  const accent = hexToRgb(palette.accent);
+  const dark = paletteIsDark(palette);
+  style.setProperty('--secondary-bg', palette.bg);
+  style.setProperty('--main-bg', hexToRgba(palette.surface, .72));
+  style.setProperty('--header-bg', hexToRgba(palette.surface, .72));
+  style.setProperty('--glass-bg', hexToRgba(palette.surface, .55));
+  style.setProperty('--glass-menu-bg', hexToRgba(palette.surface, .92));
+  style.setProperty('--text-color', palette.text);
+  style.setProperty('--text-muted', palette.muted);
+  style.setProperty('--border-color', palette.border);
+  style.setProperty('--link-color', palette.accent);
+  style.setProperty('--accent', palette.accent);
+  style.setProperty('--accent-rgb', accent.r + ',' + accent.g + ',' + accent.b);
+  style.setProperty('--track-color', palette.accent);
+  style.setProperty('--track-buffer-color', hexToRgba(palette.accent, .3));
+  style.setProperty('--playing-color', palette.accent);
+  style.setProperty('--hover-bg', hexToRgba(palette.text, .08));
+  style.setProperty('--glass-border', hexToRgba(palette.text, .08));
+  style.setProperty('--button-bg', palette.border);
+  style.setProperty('--shadow-color', dark ? 'rgba(0,0,0,.4)' : 'rgba(0,0,0,.08)');
+  style.setProperty('--glass-shadow', dark ? '0 8px 32px rgba(0,0,0,.3)' : '0 8px 32px rgba(0,0,0,.08)');
+  currentColorPalette = palette;
+  try { localStorage.setItem(COLOR_STORAGE_KEY, JSON.stringify(palette)); } catch (e) {}
+  syncColorInputs();
+  renderColorPresets();
+}
+function resetColorPalette() {
+  COLOR_VARS.forEach(name => document.documentElement.style.removeProperty(name));
+  try { localStorage.removeItem(COLOR_STORAGE_KEY); } catch (e) {}
+  currentColorPalette = null;
+  syncColorInputs();
+  renderColorPresets();
+}
+function renderColorPresets() {
+  const list = document.getElementById('color-preset-list');
+  if (!list) return;
+  list.innerHTML = Object.keys(colorThemes).map(key => {
+    const theme = colorThemes[key];
+    const active = currentColorPalette && currentColorPalette.name === theme.name;
+    return '<button type="button" onclick="applyColorPreset(\'' + key + '\')" style="display:flex;flex-direction:column;gap:6px;align-items:stretch;padding:8px;border:1px solid ' + (active ? 'var(--accent)' : 'var(--border-color)') + ';border-radius:8px;background:' + theme.surface + ';color:' + theme.text + ';cursor:pointer;font-size:12px;text-align:left">' +
+      '<span style="display:flex;gap:3px"><span style="width:12px;height:12px;border-radius:50%;background:' + theme.accent + '"></span><span style="width:12px;height:12px;border-radius:50%;background:' + theme.bg + '"></span><span style="width:12px;height:12px;border-radius:50%;background:' + theme.text + '"></span></span>' +
+      theme.name + '</button>';
+  }).join('');
+}
+function applyColorPreset(key) { applyColorPalette(Object.assign({}, colorThemes[key])); }
+function openColorModal() {
+  syncColorInputs();
+  renderColorPresets();
+  document.getElementById('color-modal').classList.add('active');
+}
+function closeColorModal() { document.getElementById('color-modal').classList.remove('active'); }
+function applyCustomColor() {
+  const ids = colorInputIds();
+  const palette = {name:'Custom'};
+  Object.keys(ids).forEach(key => { palette[key] = document.getElementById(ids[key]).value; });
+  applyColorPalette(palette);
+}
+(function initColorPalette() {
+  try {
+    const saved = JSON.parse(localStorage.getItem(COLOR_STORAGE_KEY) || 'null');
+    if (saved && saved.bg && saved.accent) { applyColorPalette(saved); return; }
+  } catch (e) {}
+  renderColorPresets();
+})();
 
 // --- Search ---
 const searchInput = document.getElementById('search-input');
