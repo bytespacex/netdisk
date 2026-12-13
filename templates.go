@@ -1018,9 +1018,12 @@ body {
 #current-track-name { font-weight: bold; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; padding-right: 15px; }
 #time-display { flex-shrink: 0; font-family: monospace; }
 .player-controls { display: flex; align-items: center; justify-content: center; gap: 6px; width: 100%; }
-.player-controls button { font-size: 1em; background: rgba(var(--accent-rgb), 0.1); border: 1px solid rgba(var(--accent-rgb), 0.35); cursor: pointer; width: auto; min-width: 34px; height: 40px; display: grid; place-items: center; border-radius: 8px; color: var(--accent); padding: 0 6px; transition: background .15s, border-color .15s; }
-.player-controls button:hover { background: rgba(var(--accent-rgb), 0.25) !important; border-color: rgba(var(--accent-rgb), 0.6); }
-.player-controls button svg { width: 20px; height: 20px; }
+.player-controls button { font-size: 1em; background: rgba(var(--accent-rgb), 0.16); border: 1.5px solid rgba(var(--accent-rgb), 0.5); cursor: pointer; width: auto; min-width: 36px; height: 40px; display: grid; place-items: center; border-radius: 8px; color: var(--accent); padding: 0 6px; transition: background .15s, border-color .15s, transform .1s; }
+.player-controls button:hover { background: rgba(var(--accent-rgb), 0.3) !important; border-color: rgba(var(--accent-rgb), 0.75); }
+.player-controls button:active { transform: scale(0.94); }
+.player-controls button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.player-controls button svg { width: 22px; height: 22px; stroke-width: 2.25; shape-rendering: geometricPrecision; }
+.player-controls .seek-text { font-size: 1.2em; font-weight: 700; }
 .speed-label { min-width: 40px; text-align: center; font-size: 0.85em; font-weight: bold; font-family: monospace; color: var(--accent); user-select: none; background: none; border: none; padding: 0; appearance: none; cursor: pointer; }
 .seek-text { font-size: 1.05em; font-weight: bold; font-family: monospace; }
 #audio-player { display: none; }
@@ -1040,8 +1043,9 @@ body {
   .dock { padding: 8px 8px; }
   #player-track-info { font-size: 0.8rem; margin-bottom: 6px; }
   .player-controls { gap: 3px; }
-  .player-controls button { min-width: 28px; height: 36px; padding: 0 3px; }
-  .player-controls button svg { width: 18px; height: 18px; }
+  .player-controls button { min-width: 32px; height: 36px; padding: 0 4px; border-width: 1px; }
+  .player-controls button svg { width: 20px; height: 20px; }
+  .player-controls .seek-text { font-size: 1.1em; }
   .speed-label { min-width: 34px; font-size: 0.8em; }
   .seek-text { font-size: 1em; }
   #progress-bar { margin-bottom: 6px; }
