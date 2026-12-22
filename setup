@@ -2,7 +2,7 @@
 #
 # netdisk project controller (run from the project root):
 #
-#   ./setup        Interactive menu: type an abbreviation (bd / cl / bk / sn / sg / pn / pg); Enter exits
+#   ./setup        Interactive menu: type an abbreviation (bd / cl / bk / sn / sg / pn / pg / gr); Enter exits
 #   ./setup bd     Build current platform into ~/bn/netdisk
 #   ./setup cl     Clean in-project build output (keeps ~/bn/netdisk; needs confirmation)
 #   ./setup bk     Back up the project to ~/us/config/cd_netdisk.txz
@@ -10,7 +10,8 @@
 #   ./setup sg     Commit + push to github remote (gh), loading its ssh key
 #   ./setup pn     Pull --rebase from netdisk remote (nd)
 #   ./setup pg     Pull --rebase from github remote (gh)
-#                  (sn/sg append words = commit message; gpg prompts for the passphrase)
+#   ./setup gr     Commit + push, then tag vYY.MM.DD and push the tag to gh (release)
+#                  (sn/sg/gr append words = commit message; gpg prompts for the passphrase)
 #
 #   Build   -> current platform only, straight into ~/bn/netdisk
 #              (version stamped YY.MM.DD, CGO off, build beside target then
@@ -23,7 +24,7 @@
 #   Pull nd -> pull --rebase from nd (refuses uncommitted changes)
 #   Pull gh -> pull --rebase from gh (refuses uncommitted changes)
 #
-# Requirements: go, tar; notify-send optional; sn/sg/pn/pg: git, gpg, ssh-agent
+# Requirements: go, tar; notify-send optional; sn/sg/pn/pg/gr: git, gpg, ssh-agent
 #   ./setup ov    项目总览（git 状态 / 文件数 / 代码行数）
 set -euo pipefail
 
@@ -311,6 +312,23 @@ cmd_pg() {
   _pull_rebase "$remote" "${PG_KEY:-ssh-github}" "$@"
 }
 
+# gr = 先 commit + push 到 nd（同 sn 的语义），再强制打 vYY.MM.DD tag 推到 gh；
+# gh 上的 release workflow（.github/workflows/release.yml）由 v* tag 触发构建发布。
+cmd_gr() {
+  # @ commit + push, tag vYY.MM.DD, push tag to gh (triggers release)
+  local tag="v$(date +%y.%m.%d)" nd gh
+  nd="$(_require_nd_remote)" || exit 1
+  gh="$(_require_gh_remote)" || exit 1
+  _send "$nd" "${GR_ND_KEY:-ssh-netdisk}" track "$@"
+  info "Tag $tag -> $gh"
+  (
+    _load_remote_key "$gh" "${GR_GH_KEY:-ssh-github}" || exit 1
+    git -C "$ROOT" tag -f "$tag" || exit 1
+    git -C "$ROOT" push -f "$gh" "$tag" || exit 1
+  ) || die "push tag $tag to $gh failed"
+  ok "Tag $tag pushed; release workflow will build it"
+}
+
 # ---------------------------------------------------------------- menu
 
 # ---------------------------------------------------------------- overview
@@ -394,7 +412,8 @@ case "${1:-}" in
   sg) shift; cmd_sg "$@"; exit 0 ;;
   pn) shift; cmd_pn "$@"; exit 0 ;;
   pg) shift; cmd_pg "$@"; exit 0 ;;
-  *) die "Unknown argument: $1 (bd=build, cl=clean, bk=backup, sn/sg=push nd/gh, pn/pg=pull nd/gh, or no arg for menu)" ;;
+  gr) shift; cmd_gr "$@"; exit 0 ;;
+  *) die "Unknown argument: $1 (bd=build, cl=clean, bk=backup, sn/sg=push nd/gh, pn/pg=pull nd/gh, gr=tag release, or no arg for menu)" ;;
 esac
 
 echo
@@ -406,8 +425,9 @@ printf '  [sn] Commit + push to netdisk remote (nd)\n'
 printf '  [sg] Commit + push to github remote (gh)\n'
 printf '  [pn] Pull --rebase from netdisk remote (nd)\n'
 printf '  [pg] Pull --rebase from github remote (gh)\n'
+printf '  [gr] Commit + push, tag v%s, push tag to gh (release)\n' "$(date +%y.%m.%d)"
 printf '  [ov] Project overview (git state, files, lines of code)\n'
-printf 'Select [ov/bd/cl/bk/sn/sg/pn/pg, Enter=exit]: ' >&2
+printf 'Select [ov/bd/cl/bk/sn/sg/pn/pg/gr, Enter=exit]: ' >&2
 answer=""
 read -r answer || answer=""
 case "$answer" in
@@ -419,6 +439,7 @@ case "$answer" in
   sg)     cmd_sg ;;
   pn)     cmd_pn ;;
   pg)     cmd_pg ;;
+  gr)     cmd_gr ;;
 ov)    overview ;;
-  *)      die "Invalid input: $answer (use bd, cl, bk, sn, sg, pn or pg)" ;;
+  *)      die "Invalid input: $answer (use bd, cl, bk, sn, sg, pn, pg or gr)" ;;
 esac
